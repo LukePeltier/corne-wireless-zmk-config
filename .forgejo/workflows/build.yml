@@ -1,0 +1,43 @@
+name: Build ZMK firmware
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build firmware
+    runs-on: linux-amd64
+    container:
+      image: zmkfirmware/zmk-build-arm:stable
+    steps:
+      # The ZMK image has no Node.js, which the checkout and upload-artifact
+      # actions run on. ZMK's own workflow installs it the same way for
+      # act-based runners like Forgejo's.
+      - name: Install Node.js
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates
+          curl -fsSL https://deb.nodesource.com/setup_22.x | bash
+          apt-get install -y --no-install-recommends nodejs
+
+      - name: Checkout
+        uses: https://data.forgejo.org/actions/checkout@v4
+
+      - name: Fetch ZMK and Zephyr
+        run: |
+          west init -l config
+          west update --fetch-opt=--filter=tree:0
+          west zephyr-export
+
+      - name: Build
+        run: python3 .forgejo/scripts/build.py
+
+      - name: Upload firmware
+        uses: https://data.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/
+          if-no-files-found: error
